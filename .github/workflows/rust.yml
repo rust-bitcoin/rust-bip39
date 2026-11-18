@@ -60,6 +60,17 @@ jobs:
         uses: actions/checkout@v3
       - name: Checkout Toolchain
         uses: dtolnay/rust-toolchain@1.41.1
+        with:
+          targets: thumbv7em-none-eabi
+      - name: Check async without std or alloc
+        run: |
+          # Use a consumer so the crate's dev-dependencies cannot enable std.
+          consumer="$RUNNER_TEMP/async-consumer"
+          cargo new --lib --vcs none "$consumer"
+          echo "bip39 = { path = '$PWD', default-features = false, features = ['async'] }" >> "$consumer/Cargo.toml"
+          echo '#![no_std]' > "$consumer/src/lib.rs"
+          cp Cargo-minimal.lock "$consumer/Cargo.lock"
+          cargo check --manifest-path "$consumer/Cargo.toml" --target thumbv7em-none-eabi
       - name: Running test script
         env:
           DO_NO_STD: true
