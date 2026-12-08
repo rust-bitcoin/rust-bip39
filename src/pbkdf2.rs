@@ -1,4 +1,34 @@
-use bitcoin_hashes::{hmac, sha512, Hash, HashEngine};
+// `Hash` only needs to be in scope for `bitcoin_hashes` versions that expose the hash
+// constructors as trait methods rather than inherent ones.
+#[allow(unused_imports)]
+use bitcoin_hashes::Hash;
+use bitcoin_hashes::{sha512, HashEngine};
+
+const SHA512_LEN: usize = 64;
+
+/// A keyed HMAC-SHA512 state, built on the plain SHA512 engine as the HMAC API differs between
+/// the supported `bitcoin_hashes` versions.
+#[derive(Clone)]
+struct HmacEngine {
+	iengine: sha512::HashEngine,
+	oengine: sha512::HashEngine,
+}
+
+impl HmacEngine {
+	fn input(&mut self, data: &[u8]) {
+		self.iengine.input(data);
+	}
+
+	fn finalize(self) -> [u8; SHA512_LEN] {
+		let HmacEngine {
+			iengine,
+			mut oengine,
+		} = self;
+		let ihash = sha512::Hash::from_engine(iengine).to_byte_array();
+		oengine.input(&ihash);
+		sha512::Hash::from_engine(oengine).to_byte_array()
+	}
+}
 
 const SALT_PREFIX: &'static str = "mnemonic";
 
@@ -31,7 +61,7 @@ fn mnemonic_write_into<M>(mnemonic: M, engine: &mut sha512::HashEngine)
 /// Create an HMAC engine from the passphrase.
 /// We need a special method because we can't allocate a new byte
 /// vector for the entire serialized mnemonic.
-fn create_hmac_engine<M>(mnemonic: M) -> hmac::HmacEngine<sha512::Hash>
+fn create_hmac_engine<M>(mnemonic: M) -> HmacEngine
 	where M: Iterator<Item = &'static str> + Clone,
 {
 	// Inner code is borrowed from the bitcoin_hashes::hmac::HmacEngine::new method.
@@ -44,7 +74,7 @@ fn create_hmac_engine<M>(mnemonic: M) -> hmac::HmacEngine<sha512::Hash>
 		let hash = {
 			let mut engine = sha512::Hash::engine();
 			mnemonic_write_into(mnemonic, &mut engine);
-			sha512::Hash::from_engine(engine)
+			sha512::Hash::from_engine(engine).to_byte_array()
 		};
 
 		for (b_i, b_h) in ipad.iter_mut().zip(&hash[..]) {
@@ -75,7 +105,10 @@ fn create_hmac_engine<M>(mnemonic: M) -> hmac::HmacEngine<sha512::Hash>
 
 	iengine.input(&ipad[..sha512::HashEngine::BLOCK_SIZE]);
 	oengine.input(&opad[..sha512::HashEngine::BLOCK_SIZE]);
-	hmac::HmacEngine::from_inner_engines(iengine, oengine)
+	HmacEngine {
+		iengine,
+		oengine,
+	}
 }
 
 // Method borrowed from rust-bitcoin's endian module.
@@ -101,7 +134,7 @@ pub(crate) fn pbkdf2<M>(mnemonic: M, unprefixed_salt: &[u8], c: usize, res: &mut
 {
 	let prf = create_hmac_engine(mnemonic);
 
-	for (i, chunk) in res.chunks_mut(sha512::Hash::LEN).enumerate() {
+	for (i, chunk) in res.chunks_mut(SHA512_LEN).enumerate() {
 		for v in chunk.iter_mut() {
 			*v = 0;
 		}
@@ -112,7 +145,7 @@ pub(crate) fn pbkdf2<M>(mnemonic: M, unprefixed_salt: &[u8], c: usize, res: &mut
 			prfc.input(unprefixed_salt);
 			prfc.input(&u32_to_array_be((i + 1) as u32));
 
-			let salt = hmac::Hmac::from_engine(prfc).to_byte_array();
+			let salt = prfc.finalize();
 			xor(chunk, &salt);
 			salt
 		};
@@ -120,7 +153,7 @@ pub(crate) fn pbkdf2<M>(mnemonic: M, unprefixed_salt: &[u8], c: usize, res: &mut
 		for _ in 1..c {
 			let mut prfc = prf.clone();
 			prfc.input(&salt);
-			salt = hmac::Hmac::from_engine(prfc).to_byte_array();
+			salt = prfc.finalize();
 
 			xor(chunk, &salt);
 		}
