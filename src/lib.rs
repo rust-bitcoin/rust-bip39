@@ -61,7 +61,11 @@ use rand_core::{CryptoRng, RngCore};
 #[cfg(feature = "std")]
 use std::error;
 
-use bitcoin_hashes::{sha256, Hash};
+use bitcoin_hashes::sha256;
+// `Hash` only needs to be in scope for `bitcoin_hashes` versions that expose the hash
+// constructors as trait methods rather than inherent ones.
+#[allow(unused_imports)]
+use bitcoin_hashes::Hash;
 
 #[cfg(feature = "unicode-normalization")]
 use unicode_normalization::UnicodeNormalization;
@@ -374,7 +378,7 @@ impl Mnemonic {
 			return Err(Error::BadEntropyBitCount(nb_bits));
 		}
 
-		let check = sha256::Hash::hash(&entropy);
+		let check = sha256::Hash::hash(&entropy).to_byte_array();
 		let mut bits = [false; MAX_ENTROPY_BITS + MAX_CHECKSUM_BITS];
 		for i in 0..nb_bytes {
 			for j in 0..8 {
@@ -620,7 +624,7 @@ impl Mnemonic {
 				}
 			}
 		}
-		let check = sha256::Hash::hash(&entropy[0..nb_bytes_entropy]);
+		let check = sha256::Hash::hash(&entropy[0..nb_bytes_entropy]).to_byte_array();
 		for i in 0..nb_bytes_entropy / 4 {
 			if bits[8 * nb_bytes_entropy + i] != ((check[i / 8] & (1 << (7 - (i % 8)))) > 0) {
 				return Err(Error::InvalidChecksum);
@@ -769,12 +773,15 @@ impl Mnemonic {
 	///
 	/// ```rust
 	/// # use bip39::Mnemonic;
-	/// # use bitcoin_hashes::{Hash, sha256, hex::FromHex};
-	/// # let ent = Vec::from_hex("98FE3D0FF6E955A484B0A1D0C9CE10F6").unwrap();
+	/// # use bitcoin_hashes::{Hash, sha256};
+	/// # let ent = [
+	/// #     0x98, 0xFE, 0x3D, 0x0F, 0xF6, 0xE9, 0x55, 0xA4, 0x84, 0xB0, 0xA1, 0xD0, 0xC9, 0xCE, 0x10, 0xF6,
+	/// # ];
 	/// # let m = Mnemonic::from_entropy(&ent).unwrap();
 	/// let checksum_width = m.word_count() / 3;
 	/// let shift_width = 8 - checksum_width;
-	/// assert_eq!(sha256::Hash::hash(&m.to_entropy())[0] >> shift_width, m.checksum());
+	/// let digest = sha256::Hash::hash(&m.to_entropy()).to_byte_array();
+	/// assert_eq!(digest[0] >> shift_width, m.checksum());
 	/// ```
 	///
 	/// Note that since this library constrains initialization of `Mnemonic` instances through an
@@ -832,7 +839,10 @@ fn is_invalid_word_count(word_count: usize) -> bool {
 mod tests {
 	use super::*;
 
-	use bitcoin_hashes::hex::FromHex;
+	fn from_hex(hex: &str) -> Vec<u8> {
+		assert_eq!(hex.len() % 2, 0, "odd-length hex string");
+		(0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect()
+	}
 
 	#[cfg(feature = "rand")]
 	#[test]
@@ -1025,9 +1035,9 @@ mod tests {
 		];
 
 		for vector in &test_vectors {
-			let entropy = Vec::<u8>::from_hex(&vector.0).unwrap();
+			let entropy = from_hex(vector.0);
 			let mnemonic_str = vector.1;
-			let seed = Vec::<u8>::from_hex(&vector.2).unwrap();
+			let seed = from_hex(vector.2);
 
 			let mnemonic = Mnemonic::from_entropy(&entropy).unwrap();
 
@@ -1117,12 +1127,11 @@ mod tests {
 		];
 
 		for entropy_hex in &vectors {
-			let ent = Vec::from_hex(entropy_hex).unwrap();
+			let ent = from_hex(entropy_hex);
 			let m = Mnemonic::from_entropy(&ent).unwrap();
 			let word_count = m.word_count();
 			let cs = m.checksum();
-			let digest = sha256::Hash::hash(&ent);
-			dbg!(digest);
+			let digest = sha256::Hash::hash(&ent).to_byte_array();
 			assert_eq!(digest[0] >> (8 - word_count / 3), cs);
 		}
 	}
@@ -1405,10 +1414,10 @@ mod tests {
 		];
 
 		for vector in &vectors {
-			let entropy = Vec::<u8>::from_hex(&vector.0).unwrap();
+			let entropy = from_hex(vector.0);
 			let mnemonic_str = vector.1;
 			let passphrase = vector.2;
-			let seed = Vec::<u8>::from_hex(&vector.3).unwrap();
+			let seed = from_hex(vector.3);
 
 			let mnemonic = Mnemonic::from_entropy_in(Language::Japanese, &entropy).unwrap();
 
