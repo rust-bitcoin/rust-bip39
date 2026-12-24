@@ -49,3 +49,4 @@ cargo update --package "ppv-lite86" --precise "0.2.17"
 ```
 
 If you enable the `zeroize` feature the MSRV becomes 1.51.
+If you enable the `core-error` feature the MSRV becomes 1.81.
