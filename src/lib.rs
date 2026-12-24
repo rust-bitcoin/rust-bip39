@@ -58,7 +58,9 @@ use rand::{CryptoRng, RngCore};
 #[cfg(all(not(feature = "rand"), feature = "rand_core"))]
 use rand_core::{CryptoRng, RngCore};
 
-#[cfg(feature = "std")]
+#[cfg(feature = "core-error")]
+use core::error;
+#[cfg(all(not(feature = "core-error"), feature = "std"))]
 use std::error;
 
 use bitcoin_hashes::{sha256, Hash};
@@ -162,7 +164,7 @@ impl fmt::Display for Error {
 	}
 }
 
-#[cfg(feature = "std")]
+#[cfg(any(feature = "std", feature = "core-error"))]
 impl error::Error for Error {}
 
 /// Supported BIP39 mnemonic word counts.
