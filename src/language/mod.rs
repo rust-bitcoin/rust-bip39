@@ -245,7 +245,9 @@ mod tests {
 		//! 2685e9c194c82ae67e10ba59d9ea5345a23dc093e92276fc5361f6667d79cd3f  portuguese.txt
 		//! 46846a5a0139d1e3cb77293e521c2865f7bcdb82c44e8d0a06a2cd0ecba48c0b  spanish.txt
 
-		use bitcoin_hashes::{sha256, Hash, HashEngine};
+		#[allow(unused_imports)]
+		use bitcoin_hashes::Hash;
+		use bitcoin_hashes::{sha256, HashEngine};
 
 		let checksums = [
 			(
@@ -283,7 +285,11 @@ mod tests {
 			}
 			#[cfg(feature = "std")]
 			assert_eq!(
-				sha256::Hash::from_engine(digest).to_string(),
+				sha256::Hash::from_engine(digest)
+					.to_byte_array()
+					.iter()
+					.map(|b| format!("{:02x}", b))
+					.collect::<String>(),
 				_sum,
 				"word list for language {} failed checksum check",
 				lang,

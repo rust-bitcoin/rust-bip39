@@ -31,6 +31,12 @@ Use the `all-languages` feature to enable all languages.
 
 This crate supports Rust v1.56.1 and up and works with `no_std`.
 
+The `bitcoin_hashes` range dependency effects the MSRV as follows
+
+- `bitcoin_hashes v0.14`: MSRV v1.56.1
+- `bitcoin_hashes v0.15` and `v0.16`: MSRV v1.63.0
+- `bitcoin_hashes v0.17` and up, including `v1.x`: MSRV v1.74.0
+
 When using older version of Rust, you might have to pin the versions of several crates, for an up-to-date list refer to [`contrib/test.sh`](contrib/test.sh):
 
 ```bash
