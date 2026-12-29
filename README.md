@@ -27,6 +27,18 @@ Use the `all-languages` feature to enable all languages.
 - Spanish (`spanish`)
 
 
+## Binary size
+
+Word lists are stored in a compact form that avoids keeping a pointer and a length for each
+word. `Language::word_list` and the deprecated `Language::words_by_prefix` hand out slices of
+`&str` and therefore pull an additional table of roughly 16 KiB (32-bit targets) or 32 KiB
+(64-bit targets) per enabled language into binaries that call them.
+
+If binary size matters for your application, use `Mnemonic::words` to iterate over a phrase,
+`Language::word_at` to get a word by index, and `Language::words_by_prefix_iter` for
+autocomplete instead.
+
+
 ## MSRV
 
 This crate supports Rust v1.56.1 and up and works with `no_std`.
