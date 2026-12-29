@@ -804,8 +804,7 @@ impl fmt::Debug for Mnemonic {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 		f.debug_struct("Mnemonic")
 			.field("lang", &self.language())
-            // TODO(msrv>=1.53): switch to `.finish_non_exhaustive()` once MSRV 1.41 is dropped.
-			.finish()
+			.finish_non_exhaustive()
 	}
 }
 
