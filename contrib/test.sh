@@ -2,7 +2,7 @@
 
 set -ex
 
-FEATURES="serde rand all-languages chinese-simplified chinese-traditional czech french italian japanese korean portuguese spanish"
+FEATURES="serde rand async all-languages chinese-simplified chinese-traditional czech french italian japanese korean portuguese spanish"
 
 cargo --version
 rustc --version
@@ -39,6 +39,7 @@ do
 done
 
 cargo build --verbose --features="zeroize" --no-default-features
+cargo test --verbose --all-features
 
 if [ "$DO_NO_STD" = true ]
 then

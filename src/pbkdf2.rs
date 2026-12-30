@@ -4,6 +4,9 @@
 use bitcoin_hashes::Hash;
 use bitcoin_hashes::{sha512, HashEngine};
 
+#[cfg(feature = "async")]
+use crate::{PBKDF2_BYTES, PBKDF2_ROUNDS};
+
 const SHA512_LEN: usize = 64;
 
 /// A keyed HMAC-SHA512 state, built on the plain SHA512 engine as the HMAC API differs between
@@ -61,6 +64,8 @@ fn mnemonic_write_into<M>(mnemonic: M, engine: &mut sha512::HashEngine)
 /// Create an HMAC engine from the passphrase.
 /// We need a special method because we can't allocate a new byte
 /// vector for the entire serialized mnemonic.
+// Keep the SHA-512 temporaries for key setup and block_round in separate stack frames.
+#[inline(never)]
 fn create_hmac_engine<M>(mnemonic: M) -> HmacEngine
 	where M: Iterator<Item = &'static str> + Clone,
 {
@@ -128,6 +133,26 @@ fn xor(res: &mut [u8], salt: &[u8]) {
 	res.iter_mut().zip(salt.iter()).for_each(|(a, b)| *a ^= b);
 }
 
+/// Compute one PBKDF2 round in place, retaining its HMAC as input to the next round.
+#[inline(never)]
+fn block_round(
+	prf: &HmacEngine,
+	unprefixed_salt: &[u8],
+	block_index: usize,
+	round: usize,
+	salt: &mut [u8; SHA512_LEN],
+) {
+	let mut prfc = prf.clone();
+	if round == 0 {
+		prfc.input(SALT_PREFIX.as_bytes());
+		prfc.input(unprefixed_salt);
+		prfc.input(&u32_to_array_be((block_index + 1) as u32));
+	} else {
+		prfc.input(salt);
+	}
+	*salt = prfc.finalize();
+}
+
 /// PBKDF2-HMAC-SHA512 implementation using bitcoin_hashes.
 pub(crate) fn pbkdf2<M>(mnemonic: M, unprefixed_salt: &[u8], c: usize, res: &mut [u8])
 	where M: Iterator<Item = &'static str> + Clone,
@@ -139,23 +164,34 @@ pub(crate) fn pbkdf2<M>(mnemonic: M, unprefixed_salt: &[u8], c: usize, res: &mut
 			*v = 0;
 		}
 
-		let mut salt = {
-			let mut prfc = prf.clone();
-			prfc.input(SALT_PREFIX.as_bytes());
-			prfc.input(unprefixed_salt);
-			prfc.input(&u32_to_array_be((i + 1) as u32));
-
-			let salt = prfc.finalize();
-			xor(chunk, &salt);
-			salt
-		};
-
-		for _ in 1..c {
-			let mut prfc = prf.clone();
-			prfc.input(&salt);
-			salt = prfc.finalize();
-
+		let mut salt = [0; SHA512_LEN];
+		// The first HMAC is computed even when c is zero.
+		for round in 0..c.max(1) {
+			block_round(&prf, unprefixed_salt, i, round, &mut salt);
 			xor(chunk, &salt);
 		}
 	}
+}
+
+/// Async version of `pbkdf2`, yielding after each round.
+#[cfg(feature = "async")]
+pub(crate) async fn pbkdf2_async<M, F, Fut>(
+	mnemonic: M,
+	unprefixed_salt: &[u8],
+	mut yield_now: F,
+) -> [u8; PBKDF2_BYTES]
+where
+	M: Iterator<Item = &'static str> + Clone,
+	F: FnMut() -> Fut,
+	Fut: core::future::Future<Output = ()>,
+{
+	let prf = create_hmac_engine(mnemonic);
+	let mut salt = [0; SHA512_LEN];
+	let mut seed = [0; PBKDF2_BYTES];
+	for round in 0..PBKDF2_ROUNDS {
+		block_round(&prf, unprefixed_salt, 0, round, &mut salt);
+		xor(&mut seed, &salt);
+		yield_now().await;
+	}
+	seed
 }
