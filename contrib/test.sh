@@ -8,17 +8,20 @@ cargo --version
 rustc --version
 
 # Pin dependencies as required if we are using MSRV toolchain.
-if cargo --version | grep "1\.41"; then
+if cargo --version | grep "1\.56"; then
     cp Cargo-minimal.lock Cargo.lock
     cargo check --locked
     rm Cargo.lock
 
-    cargo update --package "bitcoin_hashes" --precise "0.12.0"
+    cargo update --package "bitcoin_hashes" --precise "0.14.0"
     cargo update --package "rand" --precise "0.7.0"
-    cargo update --package "libc" --precise "0.2.151"
-    cargo update --package "tinyvec" --precise "1.6.0"
-    cargo update --package "unicode-normalization" --precise "0.1.22"
+    cargo update --package "libc" --precise "0.2.163"
     cargo update --package "ppv-lite86" --precise "0.2.17"
+    cargo update --package "zeroize" --precise "1.6.0"
+    cargo update --package "zeroize_derive" --precise "1.4.3"
+    cargo update --package "proc-macro2" --precise "1.0.101"
+    cargo update --package "quote" --precise "1.0.40"
+    cargo update --package "unicode-ident" --precise "1.0.22"
 fi
 
 echo "********* Testing std *************"
@@ -35,9 +38,7 @@ do
     cargo build --verbose --features="$feature" --no-default-features
 done
 
-if cargo --version | grep -v "1\.41"; then
-    cargo build --verbose --features="zeroize" --no-default-features
-fi
+cargo build --verbose --features="zeroize" --no-default-features
 
 if [ "$DO_NO_STD" = true ]
 then
@@ -59,9 +60,7 @@ then
         cargo build --verbose --features="$feature" --no-default-features
     done
 
-    if cargo --version | grep -v "1\.41"; then
-        cargo build --verbose --features="zeroize" --no-default-features
-    fi
+    cargo build --verbose --features="zeroize" --no-default-features
 fi
 
 # Test each feature

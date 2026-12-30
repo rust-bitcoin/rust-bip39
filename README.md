@@ -29,23 +29,22 @@ Use the `all-languages` feature to enable all languages.
 
 ## MSRV
 
-This crate supports Rust v1.41.1 and up and works with `no_std`.
+This crate supports Rust v1.56.1 and up and works with `no_std`.
 
 The `bitcoin_hashes` range dependency effects the MSRV as follows
 
-- `bitcoin_hashes v0.12`: MSRV v1.41.1
-- `bitcoin_hashes v0.13`: MSRV v1.48.0
-- `bitcoin_hashes v0.14`: MSRV v1.56.0
+- `bitcoin_hashes v0.14`: MSRV v1.56.1
+- `bitcoin_hashes v0.15` and `v0.16`: MSRV v1.63.0
+- `bitcoin_hashes v0.17` and up, including `v1.x`: MSRV v1.74.0
 
 When using older version of Rust, you might have to pin the versions of several crates, for an up-to-date list refer to [`contrib/test.sh`](contrib/test.sh):
 
 ```bash
-cargo update --package "bitcoin_hashes" --precise "0.12.0"
-cargo update --package "rand" --precise "0.7.0"
-cargo update --package "libc" --precise "0.2.151"
-cargo update --package "tinyvec" --precise "1.6.0"
-cargo update --package "unicode-normalization" --precise "0.1.22"
+cargo update --package "libc" --precise "0.2.163"
 cargo update --package "ppv-lite86" --precise "0.2.17"
+cargo update --package "zeroize" --precise "1.6.0"
+cargo update --package "zeroize_derive" --precise "1.4.3"
+cargo update --package "proc-macro2" --precise "1.0.101"
+cargo update --package "quote" --precise "1.0.40"
+cargo update --package "unicode-ident" --precise "1.0.22"
 ```
-
-If you enable the `zeroize` feature the MSRV becomes 1.51.
