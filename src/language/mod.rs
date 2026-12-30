@@ -1,9 +1,26 @@
 use core::fmt;
 
+// Defines both representations of a word list from the same words: `WORDS` backs the public
+// `Language::word_list` and only ends up in binaries that call it, while `COMPACT` is what the
+// crate itself uses for all lookups.
+macro_rules! word_list {
+	($($word:literal),* $(,)?) => {
+		pub(super) const WORDS: [&str; 2048] = [$($word),*];
+
+		pub(super) static COMPACT: super::compact::WordList = {
+			const BLOCKS: super::compact::Blocks = super::compact::build_blocks(&WORDS);
+			// Fails to compile if the list cannot be encoded.
+			let _: [(); 1] = [(); super::compact::is_encodable(&WORDS) as usize];
+			super::compact::WordList::new(concat!($($word),*), &WORDS, &BLOCKS)
+		};
+	};
+}
+
 #[cfg(feature = "chinese-simplified")]
 mod chinese_simplified;
 #[cfg(feature = "chinese-traditional")]
 mod chinese_traditional;
+mod compact;
 #[cfg(feature = "czech")]
 mod czech;
 mod english;
@@ -99,6 +116,10 @@ impl Language {
 	}
 
 	/// The word list for this language.
+	///
+	/// This table is stored in addition to the more compact representation used by all other
+	/// methods. If binary size matters, prefer [`Language::word_at`] or
+	/// [`Language::words_by_prefix_iter`], which allows it to be omitted from the binary.
 	#[inline]
 	pub fn word_list(self) -> &'static [&'static str; 2048] {
 		match self {
@@ -122,6 +143,36 @@ impl Language {
 			#[cfg(feature = "spanish")]
 			Language::Spanish => &spanish::WORDS,
 		}
+	}
+
+	fn compact(self) -> &'static compact::WordList {
+		match self {
+			Language::English => &english::COMPACT,
+			#[cfg(feature = "chinese-simplified")]
+			Language::SimplifiedChinese => &chinese_simplified::COMPACT,
+			#[cfg(feature = "chinese-traditional")]
+			Language::TraditionalChinese => &chinese_traditional::COMPACT,
+			#[cfg(feature = "czech")]
+			Language::Czech => &czech::COMPACT,
+			#[cfg(feature = "french")]
+			Language::French => &french::COMPACT,
+			#[cfg(feature = "italian")]
+			Language::Italian => &italian::COMPACT,
+			#[cfg(feature = "japanese")]
+			Language::Japanese => &japanese::COMPACT,
+			#[cfg(feature = "korean")]
+			Language::Korean => &korean::COMPACT,
+			#[cfg(feature = "portuguese")]
+			Language::Portuguese => &portuguese::COMPACT,
+			#[cfg(feature = "spanish")]
+			Language::Spanish => &spanish::COMPACT,
+		}
+	}
+
+	/// Returns the word at the given BIP-39 index, or `None` if the index is at least 2048.
+	#[inline]
+	pub fn word_at(self, index: usize) -> Option<&'static str> {
+		self.compact().word_at(index)
 	}
 
 	/// Returns true if all words in the list are guaranteed to
@@ -154,6 +205,7 @@ impl Language {
 	/// Get the first contiguous run of words that start with the given prefix.
 	///
 	/// This can omit matches in word lists that are not sorted by Rust string ordering.
+	/// Like [`Language::word_list`], using it keeps the full word table in the binary.
 	#[deprecated(note = "use Language::words_by_prefix_iter for complete results")]
 	pub fn words_by_prefix(self, prefix: &str) -> &[&'static str] {
 		// The words in the word list are ordered lexicographically. This means
@@ -176,7 +228,7 @@ impl Language {
 		self,
 		prefix: &'a str,
 	) -> impl Iterator<Item = &'static str> + Clone + 'a {
-		self.word_list().iter().copied().filter(move |word| word.starts_with(prefix))
+		self.compact().iter().filter(move |word| word.starts_with(prefix))
 	}
 
 	/// Get the index of the word in the word list.
@@ -185,13 +237,13 @@ impl Language {
 		match self {
 			// English, Portuguese, Italian, and Korean wordlists are already lexicographically
 			// sorted, so they are candidates for optimization via binary_search
-			Self::English => self.word_list().binary_search(&word).map(|x| x as _).ok(),
+			Self::English => self.compact().binary_search(word),
 			#[cfg(feature = "portuguese")]
-			Self::Portuguese => self.word_list().binary_search(&word).map(|x| x as _).ok(),
+			Self::Portuguese => self.compact().binary_search(word),
 			#[cfg(feature = "italian")]
-			Self::Italian => self.word_list().binary_search(&word).map(|x| x as _).ok(),
+			Self::Italian => self.compact().binary_search(word),
 			#[cfg(feature = "korean")]
-			Self::Korean => self.word_list().binary_search(&word).map(|x| x as _).ok(),
+			Self::Korean => self.compact().binary_search(word),
 
 			// All other languages' wordlists are not lexicographically sorted, so we have to
 			// resort to linear search
@@ -203,8 +255,9 @@ impl Language {
 				feature = "japanese",
 				feature = "spanish",
 			))]
-			_ => self.word_list().iter().position(|w| *w == word).map(|i| i as u16),
+			_ => self.compact().iter().position(|w| w == word),
 		}
+		.map(|i| i as u16)
 	}
 }
 
@@ -217,6 +270,41 @@ impl fmt::Display for Language {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn test_word_at() {
+		for &language in Language::ALL {
+			for (index, &word) in language.word_list().iter().enumerate() {
+				assert_eq!(language.word_at(index), Some(word));
+			}
+			assert_eq!(language.word_at(2048), None);
+			assert_eq!(language.word_at(usize::MAX), None);
+		}
+	}
+
+	#[test]
+	fn test_words_by_prefix_iter_all_words() {
+		for &language in Language::ALL {
+			let words: Vec<_> = language.words_by_prefix_iter("").collect();
+			assert_eq!(words.as_slice(), &language.word_list()[..]);
+		}
+	}
+
+	#[test]
+	fn test_find_word_invalid_english() {
+		for word in &[
+			"",
+			"Abandon",
+			"abandon ",
+			" abandon",
+			"abandon\0",
+			"abandonment",
+			"éclair",
+			"zzzzzzzzz",
+		] {
+			assert_eq!(Language::English.find_word(word), None);
+		}
+	}
 
 	#[cfg(all(
 		feature = "chinese-simplified",
